@@ -227,6 +227,45 @@
     padding-bottom:10px;
   }
 
+  .sessions{
+    background:white;
+    border:1px solid var(--line);
+    border-radius:10px;
+    padding:14px 16px;
+    margin-bottom:16px;
+  }
+  .sessions h3{margin:0 0 10px;color:var(--green-dark);font-size:.9rem;}
+  .sessions .empty{color:var(--muted);font-size:.83rem;}
+  .session-item{
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    gap:10px;
+    padding:8px 10px;
+    border:1px solid var(--line);
+    border-radius:7px;
+    margin-bottom:6px;
+    flex-wrap:wrap;
+  }
+  .session-item .info{font-size:.85rem;}
+  .session-item .info .name{font-weight:700;}
+  .session-item .info .date{color:var(--muted);font-size:.75rem;}
+  .session-item .actions{display:flex;gap:6px;}
+  .session-item .actions button{
+    padding:5px 10px;
+    font-size:.75rem;
+  }
+  .badge-current{
+    display:inline-block;
+    background:var(--green-light);
+    color:var(--green-dark);
+    font-size:.7rem;
+    font-weight:700;
+    padding:2px 8px;
+    border-radius:10px;
+    margin-left:8px;
+  }
+
   @media print{
     .toolbar, .legend button{display:none;}
     body{padding:0;background:white;}
@@ -280,10 +319,17 @@
   </div>
 
   <div class="toolbar">
+    <button id="saveSession">💾 Enregistrer la session</button>
+    <button class="secondary" id="newSession">+ Nouvelle session</button>
     <button id="addDay">+ Ajouter un jour</button>
     <button class="secondary" id="exportPdf">Exporter en PDF</button>
     <button class="secondary" id="printBtn">Imprimer</button>
     <button class="danger" id="resetAll">Réinitialiser tout</button>
+  </div>
+
+  <div class="sessions">
+    <h3>Sessions enregistrées</h3>
+    <div id="sessionsList"><div class="empty">Aucune session enregistrée pour l'instant.</div></div>
   </div>
 
   <div style="overflow-x:auto;">
@@ -312,6 +358,8 @@
 
 <script>
 const STORAGE_KEY = 'ecoconduite-suivi-v1';
+const SESSIONS_KEY = 'ecoconduite-sessions-v1';
+let currentSessionId = null;
 
 const categories = [
   {title:"Prise en compte du véhicule", items:[
@@ -567,6 +615,110 @@ function bindMeta(){
   });
 }
 
+function loadSessions(){
+  try{
+    const raw = localStorage.getItem(SESSIONS_KEY);
+    return raw ? JSON.parse(raw) : [];
+  }catch(e){ console.warn('Sessions illisibles', e); return []; }
+}
+
+function saveSessions(sessions){
+  try{ localStorage.setItem(SESSIONS_KEY, JSON.stringify(sessions)); }
+  catch(e){ console.warn('Sauvegarde des sessions impossible', e); }
+}
+
+function saveCurrentAsSession(){
+  const sessions = loadSessions();
+  const snapshot = JSON.parse(JSON.stringify(data));
+  const stagiaireName = (data.meta.stagiaire || '').trim();
+
+  if(currentSessionId){
+    const idx = sessions.findIndex(s => s.id === currentSessionId);
+    if(idx !== -1){
+      sessions[idx] = {id: currentSessionId, savedAt: new Date().toISOString(), snapshot};
+      saveSessions(sessions);
+      renderSessions();
+      alert('Session mise à jour.');
+      return;
+    }
+  }
+
+  const id = 'session-' + Date.now();
+  sessions.push({id, savedAt: new Date().toISOString(), snapshot});
+  saveSessions(sessions);
+  currentSessionId = id;
+  renderSessions();
+  alert(stagiaireName ? `Session enregistrée pour ${stagiaireName}.` : 'Session enregistrée.');
+}
+
+function openSession(id){
+  const sessions = loadSessions();
+  const found = sessions.find(s => s.id === id);
+  if(!found) return;
+  data = JSON.parse(JSON.stringify(found.snapshot));
+  currentSessionId = id;
+  saveData();
+  renderAll();
+  window.scrollTo({top:0, behavior:'smooth'});
+}
+
+function deleteSession(id){
+  if(!confirm('Supprimer définitivement cette session enregistrée ?')) return;
+  let sessions = loadSessions();
+  sessions = sessions.filter(s => s.id !== id);
+  saveSessions(sessions);
+  if(currentSessionId === id) currentSessionId = null;
+  renderSessions();
+}
+
+function renderSessions(){
+  const list = document.getElementById('sessionsList');
+  const sessions = loadSessions().sort((a,b) => new Date(b.savedAt) - new Date(a.savedAt));
+  if(!sessions.length){
+    list.innerHTML = '<div class="empty">Aucune session enregistrée pour l\'instant.</div>';
+    return;
+  }
+  list.innerHTML = '';
+  sessions.forEach(s => {
+    const name = (s.snapshot.meta && s.snapshot.meta.stagiaire) || 'Sans nom';
+    const dateStr = new Date(s.savedAt).toLocaleDateString('fr-FR', {year:'numeric', month:'long', day:'numeric', hour:'2-digit', minute:'2-digit'});
+    const isCurrent = s.id === currentSessionId;
+    const item = document.createElement('div');
+    item.className = 'session-item';
+    item.innerHTML = `
+      <div class="info">
+        <span class="name">${name}</span>${isCurrent ? '<span class="badge-current">en cours</span>' : ''}
+        <div class="date">Enregistrée le ${dateStr}</div>
+      </div>
+      <div class="actions">
+        <button class="secondary" data-open="${s.id}">Ouvrir</button>
+        <button class="danger" data-delete="${s.id}">Supprimer</button>
+      </div>
+    `;
+    list.appendChild(item);
+  });
+  list.querySelectorAll('button[data-open]').forEach(btn => {
+    btn.addEventListener('click', () => openSession(btn.dataset.open));
+  });
+  list.querySelectorAll('button[data-delete]').forEach(btn => {
+    btn.addEventListener('click', () => deleteSession(btn.dataset.delete));
+  });
+}
+
+function startNewSession(){
+  if(!confirm('Démarrer une nouvelle session vierge ? La session en cours non enregistrée sera perdue.')) return;
+  data = {
+    meta:{stagiaire:'', formateur:'', vehicule:'', session:''},
+    days: [1,2,3,4,5].map(n => ({label:'Jour '+n, date:''})),
+    cells: {},
+    observations:'',
+    signatures: {}
+  };
+  currentSessionId = null;
+  saveData();
+  renderAll();
+}
+
 function addDay(){
   const n = data.days.length + 1;
   data.days.push({label:'Jour '+n, date:''});
@@ -596,6 +748,8 @@ function renderAll(){
 
 document.getElementById('addDay').addEventListener('click', addDay);
 document.getElementById('resetAll').addEventListener('click', resetAll);
+document.getElementById('saveSession').addEventListener('click', saveCurrentAsSession);
+document.getElementById('newSession').addEventListener('click', startNewSession);
 document.getElementById('printBtn').addEventListener('click', () => window.print());
 document.getElementById('exportPdf').addEventListener('click', () => {
   const opt = {
@@ -612,6 +766,7 @@ document.getElementById('dateNow').textContent = new Date().toLocaleDateString('
 
 loadData();
 renderAll();
+renderSessions();
 </script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
 </body>
