@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Transports Mesples — Outils formateur</title>
+<style>
+  :root{
+    --green-dark:#1f6b3a;
+    --green:#2f8f4e;
+    --green-light:#e7f4ea;
+    --ink:#1c2a20;
+    --paper:#fbfbf8;
+    --muted:#6b7a70;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    min-height:100vh;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    font-family:'Segoe UI', Arial, sans-serif;
+    background:var(--paper);
+    color:var(--ink);
+    padding:40px 20px;
+  }
+  .brand{
+    font-size:.75rem;
+    letter-spacing:.14em;
+    text-transform:uppercase;
+    color:var(--green-dark);
+    font-weight:700;
+    margin-bottom:6px;
+  }
+  h1{
+    margin:0 0 40px;
+    font-size:1.6rem;
+    text-align:center;
+    color:var(--ink);
+  }
+  .cards{
+    display:flex;
+    gap:28px;
+    flex-wrap:wrap;
+    justify-content:center;
+  }
+  .card{
+    width:220px;
+    height:220px;
+    background:white;
+    border:1px solid #d7e4da;
+    border-radius:16px;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    text-decoration:none;
+    color:var(--ink);
+    box-shadow:0 2px 8px rgba(0,0,0,.05);
+    transition:transform .15s, box-shadow .15s, border-color .15s;
+  }
+  .card:hover{
+    transform:translateY(-4px);
+    box-shadow:0 8px 20px rgba(47,143,78,.18);
+    border-color:var(--green);
+  }
+  .card .icon{
+    font-size:2.6rem;
+    margin-bottom:14px;
+  }
+  .card .label{
+    font-size:1.05rem;
+    font-weight:700;
+  }
+  .card .sub{
+    font-size:.75rem;
+    color:var(--muted);
+    margin-top:4px;
+    text-align:center;
+    padding:0 12px;
+  }
+  footer{
+    margin-top:40px;
+    font-size:.75rem;
+    color:var(--muted);
+  }
+</style>
+</head>
+<body>
+  <div class="brand">Transports Mesples</div>
+  <h1>Outils formateur</h1>
+
+  <div class="cards">
+    <a class="card" href="https://thomas64140.github.io/audit-mesples/">
+      <div class="icon">📋</div>
+      <div class="label">Audit conducteur</div>
+      <div class="sub">Checklist, notation, signature, export PDF</div>
+    </a>
+
+    <a class="card" href="./ecoconduite/">
+      <div class="icon">🌱</div>
+      <div class="label">Éco-conduite</div>
+      <div class="sub">Suivi multi-jours, formateur</div>
+    </a>
+  </div>
+
+  <footer>TD&FORMATION</footer>
+</body>
+</html>
