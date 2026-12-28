@@ -1,6 +1,6 @@
 'use strict';
 const PREFIX='mesples-formation-pilote-';
-const CACHE=PREFIX+'v1';
+const CACHE=PREFIX+'v2';
 const ASSETS=['./','./index.html','./audit.html','./suivi.html','./compte-rendu.html','./app.css','./app.js','./manifest.webmanifest','./logo.jpg','./icon-180.png','./icon-192.png','./icon-512.png'];
 const PATHS=new Set(ASSETS.map(path=>new URL(path,self.registration.scope).pathname));
 self.addEventListener('install',event=>{
