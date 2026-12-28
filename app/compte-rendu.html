@@ -45,6 +45,8 @@
 <link rel="apple-touch-icon" href="./icon-180.png">
 <link rel="icon" href="./icon-192.png">
 <link rel="stylesheet" href="./app.css">
+<script defer src="./jspdf.umd.min.js"></script>
+<script defer src="./pdf.js"></script>
 <script defer src="./app.js"></script>
 </head>
 <body data-module="compte-rendu">
@@ -319,12 +321,31 @@ function buildPrint(){
  for(let i=0;i<CRITERIA.length;i+=4){p=printPage();printSection(p,'Évaluation avant / après formation');CRITERIA.slice(i,i+4).forEach(c=>printRating(p,c));root.append(p)}
  p=printPage();printSection(p,'Compte rendu final');p.append(make('div','print-report-note',state.fields.conclusion||'—'));root.append(p)
 }
+function buildReportDownload(w){
+ const entries=fields=>fields.map(f=>[f.label,valueOf(f)]);
+ ['identityFields','vehicleFields','tripFields','routeFields'].forEach((id,i)=>{
+   w.section(['Informations générales','Véhicule','Conditions d’intervention','Type de parcours'][i]);
+   w.pairs(entries(FIELDS[id]),{font:9.5});
+ });
+ w.page();w.section('Programme de formation');w.paragraph(state.fields.programme||'—');
+ w.section('Résultats de la formation · informations du tableau de bord');
+ w.table(['Indicateur',...PERIODS.map(p=>p[1])],METRICS.map(([id,label,unit])=>[label+' ('+unit+')',...PERIODS.map(([pid])=>fmt(state.metrics[id]?.[pid]))]),[.46,.18,.18,.18],{font:10});
+ for(let i=0;i<CRITERIA.length;i+=4){
+   w.page();w.section('Évaluation avant / après formation');
+   const score=n=>n===undefined||n===null||n===''?'—':String(n);
+   const rows=CRITERIA.slice(i,i+4).map(c=>{
+     const scores=state.ratings[c.id]||{};
+     return [c.title,score(scores.before),score(scores.after),c.low,c.high,state.notes[c.id]||'—'];
+   });
+   w.table(['Critère','Avant /6','Après /6','Repère 1','Repère 6','Observations'],rows,[.22,.10,.10,.19,.19,.20],{font:10});
+ }
+ w.page();w.section('Compte rendu final');w.paragraph(state.fields.conclusion||'—',{size:11});
+}
 function exportPdf(){
- refreshDerived();saveDraft();buildPrint();
- const oldTitle=document.title;
- const base=[state.fields.nom,state.fields.prenom,state.fields.date].filter(Boolean).join('_').replace(/[^\p{L}\p{N}_-]/gu,'_');
- document.title='Ecoconduite_Mesples'+(base?'_'+base:'');
- try{window.print()}finally{document.title=oldTitle}
+ refreshDerived();saveDraft();
+ if(!window.MesplesPDF){alert('Le moteur PDF est en cours de chargement. Réessayez.');return;}
+ const base=[state.fields.nom,state.fields.prenom,state.fields.date].filter(Boolean).join('_');
+ MesplesPDF.exportFile({title:'Fiche de compte rendu Écoconduite',subtitle:[state.fields.nom,state.fields.prenom,dateFr(state.fields.date)].filter(Boolean).join(' · '),filename:'Ecoconduite_Mesples'+(base?'_'+base:''),orientation:'landscape'},buildReportDownload,document.activeElement?.tagName==='BUTTON'?document.activeElement:null);
 }
 function init(){
  buildFields();buildMetrics();buildRatings();

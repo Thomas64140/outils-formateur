@@ -216,6 +216,8 @@
 <link rel="apple-touch-icon" href="./icon-180.png">
 <link rel="icon" href="./icon-192.png">
 <link rel="stylesheet" href="./app.css">
+<script defer src="./jspdf.umd.min.js"></script>
+<script defer src="./pdf.js"></script>
 <script defer src="./app.js"></script>
 </head>
 <body data-module="audit">
@@ -353,7 +355,7 @@
 <div class="letter-overlay" id="letterOverlay">
   <div class="letter-toolbar hide-for-pdf">
     <button type="button" class="btn-ghost" id="btnCloseLetter">Fermer</button>
-    <button type="button" class="btn-save" id="btnPrintLetter">Imprimer / Enregistrer en PDF</button>
+    <button type="button" class="btn-save" id="btnPrintLetter">Exporter la lettre en PDF</button>
   </div>
   <div class="letter-page" id="letterContent"></div>
 </div>
@@ -1233,10 +1235,47 @@ function printElementInNewWindow(sourceElement, title){
   const oldTitle=document.title;document.title=title;
   try{window.print();}finally{document.title=oldTitle;}
 }
+function buildAuditDownload(w){
+  const val=id=>document.getElementById(id).value;
+  const score=computeScore();
+  w.section('Informations générales');
+  w.pairs([['Conducteur',val('fConducteur')],['Entité',val('fRattache')],['Téléphone',val('fTelephone')],['Client',val('fClient')],
+    ["Date de l'audit",MesplesPDF.date(val('fDate'))],['Auditeur',val('fAuditeur')],['Tracteur',val('fTracteur')],['Remorque',val('fRemorque')],
+    ['Type de véhicule',currentVehicleType],['Conformité',score===null?'Non évaluée':score+' %']]);
+  function writeSection(def,prefix){
+    w.section(def.title);
+    const labels=def.statusLabels||['OUI','NON'];
+    def.groups.forEach((g,gi)=>{
+      if(g.group)w.paragraph(g.group,{bold:true,gap:1});
+      const rows=g.items.map((item,ii)=>{
+        const key=prefix+'::'+gi+'::'+ii,st=currentStatuses[key];
+        return [item.label,st==='ok'?labels[0]:st==='bad'?labels[1]:'Non évalué',currentObs[key]||'—'];
+      });
+      w.table(['Point contrôlé','Résultat','Observations'],rows,[.47,.18,.35],{font:9.2});
+    });
+  }
+  FIXED_TOP.forEach((def,i)=>writeSection(def,'top'+i));
+  if(currentVehicleType&&VEHICLE_SECTIONS[currentVehicleType])VEHICLE_SECTIONS[currentVehicleType].forEach((def,i)=>writeSection(def,'veh'+i));
+  writeSection(OBS_GENERALES,'obs0');
+  w.section('Conclusion / remarques générales');
+  [['Commentaires et observations','fCommentaires'],['Points positifs','fPositifs'],['Écarts','fEcarts'],["Actions d’amélioration",'fActions']].forEach(([label,id])=>w.paragraph(val(id),{label}));
+  w.section('Lettre de suivi (informations)');
+  w.pairs([['Civilité',val('fLettreCivilite')],['Prénom',val('fLettrePrenom')],['Nom',val('fLettreNom')],['Site / client audité',val('fSiteAudit')],
+    ['Adresse',val('fAdresseRue')],['Code postal / Ville',val('fAdresseVille')],["Lieu d'envoi",val('fLieuEnvoi')],['Rédacteur',val('fRedacteurNom')],['Fonction',val('fRedacteurFonction')]]);
+  w.paragraph(val('fRemarquesLettre'),{label:'Remarques / rappels complémentaires'});
+  w.ensure(75);w.section('Signatures');
+  w.paragraph("Conducteur : j'atteste sur l'honneur être à jour avec mes documents obligatoires pour la conduite.",{size:9,gap:1});
+  w.paragraph("Formateur / auditeur : validation de l’audit réalisé.",{size:9,gap:2});
+  w.imageRow([{label:'Conducteur : '+(val('fSignConducteur')||val('fConducteur')||'—'),data:signaturePads.conducteur?.toDataURL()},
+    {label:'Formateur / auditeur : '+(val('fSignAuditeur')||val('fAuditeur')||'—'),data:signaturePads.auditeur?.toDataURL()}],{height:36,columns:2});
+  const images=[];
+  photoRegistry.forEach(entry=>{const photos=currentPhotos[entry.key]||{};Object.keys(photos).sort().forEach((k,i)=>{if(photos[k])images.push({label:entry.label+' · Photo '+(i+1),data:photos[k]});});});
+  if(images.length){w.ensure(85);w.section('Pièces jointes photo');w.imageRow(images,{height:67,columns:2});}
+}
 $('#btnPdf').addEventListener('click', () => {
-  const conducteur = $('#fConducteur').value.trim() || 'audit';
-  const date = $('#fDate').value || new Date().toISOString().slice(0,10);
-  printElementInNewWindow(document.querySelector('.main'), 'Audit_' + conducteur.replace(/\s+/g,'_') + '_' + date);
+  const conducteur=$('#fConducteur').value.trim()||'audit',date=$('#fDate').value||new Date().toISOString().slice(0,10);
+  if(!window.MesplesPDF){alert('Le moteur PDF est en cours de chargement. Réessayez.');return;}
+  MesplesPDF.exportFile({title:'Rapport audit conducteur',subtitle:conducteur+' · '+MesplesPDF.date(date),filename:'Audit_'+conducteur+'_'+date},buildAuditDownload,$('#btnPdf'));
 });
 
 // ---- Lettre de suivi ----
@@ -1319,7 +1358,16 @@ $('#btnGenLetter').addEventListener('click', openLetterPreview);
 $('#btnCloseLetter').addEventListener('click', () => $('#letterOverlay').classList.remove('open'));
 $('#btnPrintLetter').addEventListener('click', () => {
   const conducteur = ($('#fLettrePrenom').value.trim() + '_' + $('#fLettreNom').value.trim()).trim() || 'chauffeur';
-  printElementInNewWindow(document.getElementById('letterContent'), 'Lettre_audit_' + conducteur.replace(/\s+/g,'_'));
+  if(!window.MesplesPDF){alert('Le moteur PDF est en cours de chargement. Réessayez.');return;}
+  MesplesPDF.exportFile({title:'Lettre de suivi',filename:'Lettre_audit_'+conducteur},w=>{
+    const content=document.getElementById('letterContent');
+    [...content.children].forEach(el=>{
+      if(el.classList.contains('lh-header'))return;
+      if(el.tagName==='UL'){[...el.children].forEach(li=>w.paragraph('- '+li.textContent.trim(),{indent:5,size:10,gap:1}));return;}
+      const text=el.innerText||el.textContent;
+      w.paragraph(text.trim(),{bold:el.classList.contains('lh-objet'),size:11,gap:3});
+    });
+  },$('#btnPrintLetter'));
 });
 
 // ---- Connexion Google Drive ----
