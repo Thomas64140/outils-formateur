@@ -231,6 +231,12 @@
       <input id="directoryFile" type="file" accept=".json,application/json" hidden>
       <button id="directoryClear" type="button" class="directory-clear" hidden>Retirer de cet appareil</button>
     </div>
+    <div class="directory-panel hide-for-pdf">
+      <strong>Google Drive</strong>
+      <span id="driveSettingsStatus" role="status">Configuration à importer.</span>
+      <label class="directory-import" for="driveSettingsFile">Importer la configuration Drive</label>
+      <input id="driveSettingsFile" type="file" accept=".json,application/json" hidden>
+    </div>
     <div class="history-label">Historique</div>
     <div class="history-list" id="historyList"></div>
     <div class="export-row">
@@ -244,6 +250,7 @@
       <div class="doc-title">Rapport audit conducteur</div>
       <div class="score-badge"><div class="val" id="scoreVal">—</div><div class="lbl">Conformité</div></div>
       <button class="btn-pdf hide-for-pdf" id="btnPdf">Exporter en PDF</button>
+      <button class="btn-pdf hide-for-pdf" id="btnDrive">☁️ Envoyer vers Drive</button>
 
     </div>
 
@@ -675,8 +682,54 @@ function createSignaturePad(canvasId, placeholderId){
   };
 }
 
+// ---- Google Drive ----
+const DRIVE_SETTINGS_KEY='mesples-pilot-drive-settings-v1';
+function verifyDriveSettings(raw){
+  if(!raw||raw.version!==1||typeof raw.clientId!=='string'||!/^\d+-[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$/.test(raw.clientId)||typeof raw.rootFolderId!=='string'||!/^[A-Za-z0-9_-]{10,200}$/.test(raw.rootFolderId))throw new Error('Configuration Google invalide');
+  for(const name of ['sheetSearch','journalSheetName']){
+    if(typeof raw[name]!=='string'||!raw[name].trim()||raw[name].length>150||/['"\\\x00-\x1f]/.test(raw[name]))throw new Error('Nom de feuille ou de fichier invalide');
+  }
+  return {version:1,clientId:raw.clientId,rootFolderId:raw.rootFolderId,sheetSearch:raw.sheetSearch,journalSheetName:raw.journalSheetName};
+}
+let driveSettings=null;
+try{const raw=localStorage.getItem(DRIVE_SETTINGS_KEY);if(raw)driveSettings=verifyDriveSettings(JSON.parse(raw));}catch(e){driveSettings=null;}
+const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive https://www.googleapis.com/auth/spreadsheets';
+let statsSheetId = null;
+let driveAccessToken = null;
+let driveTokenClient = null;
+let driveFolderCache = {};
+let drivePendingAction = null;
+
+// Chargement au clic pour ne pas dépendre de services externes en mode hors connexion.
+const DRIVE_LIBS={
+  google:'https://accounts.google.com/gsi/client',
+  pdf:'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js'
+};
+let driveLoading=null;
+let driveAuthorizing=false;
+function loadExternalScript(url){
+  return new Promise((resolve,reject)=>{
+    const script=document.createElement('script');
+    const timer=setTimeout(()=>{script.remove();reject(new Error('Délai de chargement dépassé'));},15000);
+    script.async=true;script.src=url;
+    script.onload=()=>{clearTimeout(timer);resolve();};
+    script.onerror=()=>{clearTimeout(timer);script.remove();reject(new Error('Bibliothèque indisponible : vérifiez la connexion'));};
+    document.head.appendChild(script);
+  });
+}
+function prepareDriveLibraries(){
+  if(window.google?.accounts?.oauth2&&typeof window.html2pdf==='function')return Promise.resolve();
+  if(driveLoading)return driveLoading;
+  driveLoading=Promise.all([
+    window.google?.accounts?.oauth2?Promise.resolve():loadExternalScript(DRIVE_LIBS.google),
+    typeof window.html2pdf==='function'?Promise.resolve():loadExternalScript(DRIVE_LIBS.pdf)
+  ]).then(()=>{if(!window.google?.accounts?.oauth2||typeof window.html2pdf!=='function')throw new Error('Services Google ou PDF indisponibles');}).finally(()=>{driveLoading=null;});
+  return driveLoading;
+}
+
 const DIRECTORY_KEY='mesples-pilot-annuaire-v1';
 let drivers=[];
+let selectedDriver=null;
 function verifyDirectory(raw){
   const list=Array.isArray(raw)?raw:raw?.conducteurs;
   if(!Array.isArray(list)||!list.length||list.length>20000||!list.every(d=>d&&['e','n','p','t'].every(k=>typeof d[k]==='string'&&d[k].length<=500)))throw new Error('Fichier d’annuaire invalide');
@@ -702,12 +755,12 @@ function initDirectory(){
       const name=document.createElement('strong');name.textContent=d.n+' '+d.p;const meta=document.createElement('span');meta.textContent=[d.e,d.t].filter(Boolean).join(' · ');
       button.append(name,meta);
       button.addEventListener('pointerdown',e=>e.preventDefault());
-      button.addEventListener('click',()=>{input.value=d.n+' '+d.p;document.getElementById('fRattache').value=d.e;document.getElementById('fTelephone').value=d.t;close();});
+      button.addEventListener('click',()=>{selectedDriver=d;input.value=d.n+' '+d.p;document.getElementById('fRattache').value=d.e;document.getElementById('fTelephone').value=d.t;close();});
       box.append(button);
     }
     box.hidden=false;input.setAttribute('aria-expanded','true');
   }
-  input.addEventListener('input',matches);input.addEventListener('focus',matches);
+  input.addEventListener('input',()=>{selectedDriver=null;matches();});input.addEventListener('focus',matches);
   input.addEventListener('keydown',e=>{if(e.key==='Escape')close();if(e.key==='ArrowDown'&&!box.hidden){e.preventDefault();box.querySelector('button')?.focus();}});
   document.addEventListener('pointerdown',e=>{if(!box.contains(e.target)&&e.target!==input)close();});
   file.addEventListener('change',async()=>{
@@ -940,6 +993,7 @@ function updateScore(){
 }
 
 function newAudit(){
+  selectedDriver=null;
   currentId = 'audit_' + Date.now() + '_' + Math.random().toString(36).slice(2,7);
   currentStatuses = {};
   currentObs = {};
@@ -1008,6 +1062,7 @@ async function loadAudit(id){
     $('#fConducteur').value = data.conducteur || '';
     $('#fRattache').value = data.rattache || '';
     $('#fTelephone').value = data.telephone || '';
+    selectedDriver = data.driverIdentity && typeof data.driverIdentity.n==='string' && typeof data.driverIdentity.p==='string' && normalizeSearch(data.driverIdentity.n+' '+data.driverIdentity.p)===normalizeSearch(data.conducteur) ? data.driverIdentity : null;
     $('#fClient').value = data.client || '';
     $('#fDate').value = data.date || '';
     $('#fAuditeur').value = data.auditeur || '';
@@ -1051,6 +1106,7 @@ async function saveAudit(){
     conducteur: $('#fConducteur').value.trim(),
     rattache: $('#fRattache').value.trim(),
     telephone: $('#fTelephone').value.trim(),
+    driverIdentity: selectedDriver && normalizeSearch(selectedDriver.n+' '+selectedDriver.p)===normalizeSearch($('#fConducteur').value) ? {n:selectedDriver.n,p:selectedDriver.p} : null,
     client: $('#fClient').value.trim(),
     date: $('#fDate').value,
     auditeur: $('#fAuditeur').value.trim(),
@@ -1266,9 +1322,369 @@ $('#btnPrintLetter').addEventListener('click', () => {
   printElementInNewWindow(document.getElementById('letterContent'), 'Lettre_audit_' + conducteur.replace(/\s+/g,'_'));
 });
 
+// ---- Connexion Google Drive ----
+function initDriveSettings(){
+  const file=document.getElementById('driveSettingsFile');
+  const status=document.getElementById('driveSettingsStatus');
+  const update=()=>{status.textContent=driveSettings?'Configuré sur cet appareil':'Configuration à importer.';};
+  update();
+  file.addEventListener('change',async()=>{
+    const chosen=file.files[0];if(!chosen)return;
+    try{
+      if($('#btnDrive').disabled||driveAuthorizing)throw new Error('Attendez la fin de l’envoi ou de la connexion.');
+      if(chosen.size>100000)throw new Error('Fichier trop volumineux.');
+      const settings=verifyDriveSettings(JSON.parse(await chosen.text()));
+      if(driveSettings&&!confirm('Remplacer la configuration Google Drive de cet appareil ?'))return;
+      localStorage.setItem(DRIVE_SETTINGS_KEY,JSON.stringify(settings));driveSettings=settings;
+      driveTokenClient=null;driveAccessToken=null;statsSheetId=null;driveFolderCache={};drivePendingAction=null;driveAuthorizing=false;
+      update();
+      if(navigator.onLine)prepareDriveLibraries().catch(()=>{});
+    }catch(error){alert('Configuration impossible : '+error.message);}
+    finally{file.value='';}
+  });
+}
+function resetDriveAuthorization(){
+  driveAuthorizing=false;
+  drivePendingAction=null;
+  const btn=$('#btnDrive');btn.disabled=false;btn.textContent='☁️ Envoyer vers Drive';
+}
+function initGoogleDrive(){
+  if(driveTokenClient)return;
+  if(!window.google?.accounts?.oauth2)throw new Error('Google Drive indisponible');
+  driveTokenClient=google.accounts.oauth2.initTokenClient({
+    client_id:driveSettings.clientId,
+    scope:DRIVE_SCOPE,
+    callback:(resp)=>{
+      driveAuthorizing=false;
+      if(resp.error){resetDriveAuthorization();alert("Connexion à Google Drive refusée ou annulée.");return;}
+      driveAccessToken=resp.access_token;
+      const action=drivePendingAction;drivePendingAction=null;
+      if(action)action();
+    },
+    error_callback:()=>{resetDriveAuthorization();alert("Connexion Google interrompue. Réessayez en ligne ; sur iPad, ouvrez Safari si nécessaire.");}
+  });
+}
+function connectDriveThen(action){
+  initGoogleDrive();
+  drivePendingAction=action;
+  driveAuthorizing=true;
+  $('#btnDrive').textContent='Connexion à Google…';
+  try{driveTokenClient.requestAccessToken({prompt:driveAccessToken?'':'consent'});}
+  catch(error){resetDriveAuthorization();alert('Connexion Google impossible : '+error.message);}
+}
+
+async function driveFetch(url, options){
+  const res = await fetch(url, {
+    ...options,
+    headers: { ...(options && options.headers), Authorization: 'Bearer ' + driveAccessToken }
+  });
+  if(res.status === 401){
+    // jeton expiré : on redemande une connexion silencieuse puis on relance une seule fois
+    driveAccessToken = null;
+    statsSheetId=null;driveFolderCache={};
+    throw new Error('EXPIRED_TOKEN');
+  }
+  if(!res.ok){
+    const errBody = await res.clone().text().catch(() => '');
+    throw new Error(`Requête Google refusée (${res.status}) : ${errBody.slice(0, 300)}`);
+  }
+  return res;
+}
+
+async function ensureFolder(name, parentId){
+  const cacheKey = (parentId || 'root') + '::' + name;
+  if(driveFolderCache[cacheKey]) return driveFolderCache[cacheKey];
+
+  // Avec le scope drive.file, la recherche ne renvoie de toute façon que les fichiers
+  // déjà créés/ouverts par l'appli : pas besoin d'un filtre supplémentaire sur le parent
+  // pour la racine, qui peut échouer selon les comptes.
+  let q = `name='${name.replace(/'/g,"\\'")}' and mimeType='application/vnd.google-apps.folder' and trashed=false`;
+  if(parentId) q += ` and '${parentId}' in parents`;
+  const searchRes = await driveFetch(`https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(q)}&fields=files(id,name,parents)`);
+  const searchData = await searchRes.json();
+
+  let folderId;
+  const candidates = searchData.files || [];
+  const match = parentId ? candidates.find(f => (f.parents || []).includes(parentId)) : candidates[0];
+
+  if(match){
+    folderId = match.id;
+  } else {
+    const body = { name, mimeType: 'application/vnd.google-apps.folder' };
+    if(parentId) body.parents = [parentId];
+    const createRes = await driveFetch('https://www.googleapis.com/drive/v3/files', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    const createData = await createRes.json();
+    folderId = createData.id;
+  }
+
+  if(!folderId){
+    throw new Error('DOSSIER_INTROUVABLE: ' + name);
+  }
+
+  driveFolderCache[cacheKey] = folderId;
+  return folderId;
+}
+
+const MONTHS_FR_FOLDER = ['01 - Janvier','02 - Février','03 - Mars','04 - Avril','05 - Mai','06 - Juin','07 - Juillet','08 - Août','09 - Septembre','10 - Octobre','11 - Novembre','12 - Décembre'];
+
+async function ensureDateFolder(dateStr){
+  const d = dateStr ? new Date(dateStr + 'T12:00:00') : new Date();
+  const year = String(d.getFullYear());
+  const monthLabel = MONTHS_FR_FOLDER[d.getMonth()];
+  const dayLabel = String(d.getDate()).padStart(2,'0') + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + year;
+
+  const rootId = driveSettings.rootFolderId;
+  const yearId = await ensureFolder(year, rootId);
+  const monthId = await ensureFolder(monthLabel, yearId);
+  const dayId = await ensureFolder(dayLabel, monthId);
+  return dayId;
+}
+
+const JOURNAL_FIRST_ROW = 5;
+const JOURNAL_LAST_ROW = 429;
+
+// Recherche le fichier modèle déjà présent dans le Drive (ne le crée jamais lui-même :
+// c'est Thomas qui l'a construit avec ses formules, on ne veut surtout pas l'écraser)
+async function ensureStatsSheet(){
+  if(statsSheetId) return statsSheetId;
+  const rootId = driveSettings.rootFolderId;
+  const q = `mimeType='application/vnd.google-apps.spreadsheet' and trashed=false and '${rootId}' in parents and name contains '${driveSettings.sheetSearch}'`;
+  const searchRes = await driveFetch(`https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(q)}&fields=files(id,name)`);
+  const searchData = await searchRes.json();
+  if(searchData.files && searchData.files.length > 0){
+    statsSheetId = searchData.files[0].id;
+    return statsSheetId;
+  }
+  throw new Error('MODELE_INTROUVABLE');
+}
+
+function statusFor(key){
+  const v = currentStatuses[key];
+  return v === 'ok' ? 'Oui' : v === 'bad' ? 'Non' : 'N.A.';
+}
+
+// Cherche la première ligne "vraiment vide" (colonnes Entité ET Site client vides)
+// dans le Journal — c'est exactement la logique que la formule N° du fichier utilise déjà.
+async function findNextJournalRow(sheetId){
+  const range = `'${driveSettings.journalSheetName}'!C${JOURNAL_FIRST_ROW}:D${JOURNAL_LAST_ROW}`;
+  const res = await driveFetch(
+    `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${encodeURIComponent(range)}`
+  );
+  const data = await res.json();
+  const rows = data.values || [];
+  for(let i = 0; i <= JOURNAL_LAST_ROW - JOURNAL_FIRST_ROW; i++){
+    const r = rows[i] || [];
+    const c = (r[0] || '').toString().trim();
+    const d = (r[1] || '').toString().trim();
+    if(!c && !d) return JOURNAL_FIRST_ROW + i;
+  }
+  throw new Error('JOURNAL_PLEIN');
+}
+
+async function appendStatsRow(pdfUrl){
+  const sheetId = await ensureStatsSheet();
+  const row = await findNextJournalRow(sheetId);
+
+  const score = computeScore();
+  const conclusion = score === null ? '' : (score >= 85 ? 'Conforme' : score >= 60 ? 'Conforme avec réserves' : 'Non conforme');
+
+  const conducteur = $('#fConducteur').value.trim();
+  let nom, prenom;
+  const match=selectedDriver && normalizeSearch(selectedDriver.n+' '+selectedDriver.p)===normalizeSearch(conducteur) ? selectedDriver : drivers.find(d=>normalizeSearch(d.n+' '+d.p)===normalizeSearch(conducteur)&&normalizeSearch(d.e)===normalizeSearch($('#fRattache').value));
+  if(match){
+    nom = match.n;
+    prenom = match.p;
+  } else {
+    const parts = conducteur.split(/\s+/).filter(Boolean);
+    nom = parts[0] || '';
+    prenom = parts.slice(1).join(' ') || '';
+  }
+
+  // B..Q : identification + EPI (9 items). M et O ne sont pas suivis dans l'appli -> N.A.
+  const bToQ = [
+    $('#fDate').value || '',
+    $('#fRattache').value.trim(),
+    $('#fClient').value.trim(),
+    currentVehicleType || '',
+    nom,
+    prenom,
+    $('#fAuditeur').value.trim(),
+    statusFor('top1::0::0'), statusFor('top1::0::1'), statusFor('top1::0::2'), statusFor('top1::0::3'),
+    'N.A.',
+    statusFor('top1::0::5'),
+    'N.A.',
+    statusFor('top1::0::6'),
+    statusFor('top1::0::8')
+  ];
+
+  // S..AM : Matériel (21 items) — Documents + Extincteurs + ADR
+  const sToAm = [
+    statusFor('top0::0::1'), statusFor('top0::0::3'), statusFor('top0::0::4'), statusFor('top0::0::5'), statusFor('top0::0::6'),
+    statusFor('top3::0::0'), statusFor('top3::0::1'),
+    statusFor('top2::0::0'), statusFor('top2::0::1'), statusFor('top2::0::2'), statusFor('top2::0::3'), statusFor('top2::0::4'),
+    statusFor('top2::0::5'), statusFor('top2::0::6'), statusFor('top2::0::7'), statusFor('top2::0::8'), statusFor('top2::0::9'),
+    statusFor('top2::0::10'), statusFor('top2::0::11'), statusFor('top2::0::12'), statusFor('top2::0::13')
+  ];
+
+  // AO..AW : Comportement (9 items). AV non suivi dans l'appli -> N.A.
+  const aoToAw = [
+    statusFor('obs0::0::0'), statusFor('obs0::0::1'), statusFor('obs0::0::2'), statusFor('obs0::0::3'),
+    statusFor('obs0::0::4'), statusFor('obs0::0::5'), statusFor('obs0::0::6'),
+    'N.A.',
+    statusFor('obs0::0::7')
+  ];
+
+  // AY..BF : conclusion / suivi
+  const ayToBf = [
+    conclusion,
+    $('#fPositifs').value,
+    $('#fEcarts').value,
+    $('#fActions').value,
+    '', '', '',
+    pdfUrl ? `=HYPERLINK("${pdfUrl}";"Voir le PDF")` : ''
+  ];
+
+  await driveFetch(`https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values:batchUpdate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      valueInputOption: 'USER_ENTERED',
+      data: [
+        { range: `'${driveSettings.journalSheetName}'!B${row}:Q${row}`, values: [bToQ] },
+        { range: `'${driveSettings.journalSheetName}'!S${row}:AM${row}`, values: [sToAm] },
+        { range: `'${driveSettings.journalSheetName}'!AO${row}:AW${row}`, values: [aoToAw] },
+        { range: `'${driveSettings.journalSheetName}'!AY${row}:BF${row}`, values: [ayToBf] }
+      ]
+    })
+  });
+}
+
+
+
+async function generateAuditPdfBlob(){
+  document.body.classList.add('capturing-pdf');
+  try{
+    const opt = {
+      margin: 8,
+      image: { type: 'jpeg', quality: 0.95 },
+      html2canvas: { scale: 2, useCORS: true, scrollX: 0, scrollY: 0 },
+      jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+    };
+    window.scrollTo(0, 0);
+    return await html2pdf().set(opt).from(document.querySelector('.main')).outputPdf('blob');
+  } finally {
+    document.body.classList.remove('capturing-pdf');
+  }
+}
+
+async function uploadCurrentAuditToDrive(){
+  const btn = $('#btnDrive');
+  if(btn.disabled){
+    console.warn('Upload déjà en cours, clic ignoré.');
+    return;
+  }
+  const originalLabel = '☁️ Envoyer vers Drive';
+  btn.textContent = 'Préparation du PDF...';
+  btn.disabled = true;
+
+  const timeoutMs = 45000;
+  let timedOut = false;
+  const timeoutId = setTimeout(() => {
+    timedOut = true;
+    console.error('Envoi Drive : délai dépassé (45s), le PDF est peut-être trop lourd à générer.');
+    btn.textContent = originalLabel;
+    btn.disabled = false;
+    alert("L'envoi a pris trop de temps et a été annulé. Réessaie, ou vérifie ta connexion internet.");
+  }, timeoutMs);
+
+  try{
+    const conducteur = ($('#fConducteur').value.trim() || 'audit').replace(/\s+/g, '_');
+    const date = $('#fDate').value || new Date().toISOString().slice(0,10);
+    const filename = `Audit_${conducteur}_${date}.pdf`;
+
+    console.log('Génération du PDF...');
+    const blob = await generateAuditPdfBlob();
+    console.log('PDF généré, taille (Ko) :', Math.round(blob.size/1024));
+
+    if(timedOut) return;
+    btn.textContent = 'Envoi vers Drive...';
+    const folderId = await ensureDateFolder(date);
+    if(!folderId){
+      throw new Error('Le dossier de destination sur Drive est introuvable ou invalide.');
+    }
+    console.log('Dossier Drive ciblé pour cet envoi :', folderId);
+    const metadata = { name: filename, mimeType: 'application/pdf', parents: [folderId] };
+    const form = new FormData();
+    form.append('metadata', new Blob([JSON.stringify(metadata)], { type: 'application/json' }));
+    form.append('file', blob);
+
+    const uploadRes = await driveFetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart', {
+      method: 'POST',
+      body: form
+    });
+    if(!uploadRes.ok){
+      const errText = await uploadRes.text().catch(() => '');
+      throw new Error('Échec upload: ' + uploadRes.status + ' ' + errText);
+    }
+    const uploadData = await uploadRes.json();
+
+    if(timedOut) return;
+    btn.textContent = 'Mise à jour des statistiques...';
+    try{
+      await appendStatsRow(`https://drive.google.com/file/d/${uploadData.id}/view`);
+    }catch(statsErr){
+      console.error('Erreur mise à jour des statistiques', statsErr);
+      if(statsErr.message === 'MODELE_INTROUVABLE'){
+        alert("Le PDF est bien envoyé, mais le fichier de statistiques n'a pas été trouvé dans Drive. Vérifie qu'il est bien importé (au format Google Sheets) dans le dossier \"dossier Drive Mesples configuré\".");
+      } else if(statsErr.message === 'JOURNAL_PLEIN'){
+        alert("Le PDF est bien envoyé, mais le journal de suivi est complet (429 lignes). Il faudra en ajouter dans le fichier.");
+      } else {
+        alert("Le PDF est bien envoyé, mais la mise à jour des statistiques a échoué :\n\n" + statsErr.message);
+      }
+      // on n'interrompt pas le flux : le PDF est bien envoyé même si la ligne de stats échoue
+    }
+
+    if(timedOut) return;
+    clearTimeout(timeoutId);
+    btn.textContent = '✅ Envoyé sur Drive';
+    setTimeout(() => { btn.textContent = originalLabel; btn.disabled = false; }, 2500);
+  }catch(err){
+    clearTimeout(timeoutId);
+    if(timedOut) return;
+    console.error('Erreur envoi Drive', err);
+    btn.textContent = originalLabel;
+    btn.disabled = false;
+    if(err.message === 'EXPIRED_TOKEN'){
+      alert("La connexion à Google a expiré. Reclique sur le bouton pour te reconnecter.");
+      return;
+    }
+    alert("L'envoi vers Google Drive a échoué : " + err.message);
+  }
+}
+
+$('#btnDrive').addEventListener('click',()=>{
+  const btn=$('#btnDrive');
+  if(btn.disabled||driveAuthorizing)return;
+  if(!driveSettings){alert('Importez d’abord le fichier de configuration Drive dans le panneau de gauche.');return;}
+  if(!navigator.onLine){alert("L’envoi Drive nécessite une connexion Internet. L’audit reste disponible sur l’iPad.");return;}
+  if(typeof window.html2pdf!=='function'||!window.google?.accounts?.oauth2){
+    btn.disabled=true;btn.textContent='Préparation de Google Drive…';
+    prepareDriveLibraries().then(()=>{btn.disabled=false;btn.textContent='☁️ Envoyer vers Drive';alert('Google Drive est prêt. Cliquez de nouveau sur Envoyer vers Drive pour vous connecter.');}).catch(error=>{btn.disabled=false;btn.textContent='☁️ Envoyer vers Drive';alert(error.message);});
+    return;
+  }
+  if(driveAccessToken)uploadCurrentAuditToDrive();
+  else connectDriveThen(uploadCurrentAuditToDrive);
+});
+if(driveSettings&&navigator.onLine)prepareDriveLibraries().catch(()=>{});
+
 (async function init(){
   initSignaturePads();
   initDirectory();
+  initDriveSettings();
   await loadIndex();
   newAudit();
 })();
