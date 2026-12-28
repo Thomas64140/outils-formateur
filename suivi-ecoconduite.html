@@ -175,6 +175,12 @@
     padding:16px;
   }
   .obs h3{margin:0 0 8px;color:var(--green-dark);font-size:.95rem;}
+  .global-grade{display:flex;align-items:center;gap:12px;flex-wrap:wrap;break-inside:avoid;}
+  .global-grade label{font-weight:700;color:var(--green-dark);font-size:.95rem;}
+  .global-grade input{width:85px;border:1px solid var(--line);border-radius:6px;padding:8px;font-size:1rem;text-align:center;}
+  .global-grade input:invalid{border-color:var(--bad);}
+  .global-grade .grade-error{display:none;color:var(--bad);font-size:.8rem;}
+  .global-grade input:invalid ~ .grade-error{display:inline;}
   .obs textarea{
     width:100%;
     min-height:90px;
@@ -343,6 +349,13 @@
     </table>
   </div>
 
+  <div class="obs global-grade">
+    <label for="globalGrade">Note globale</label>
+    <input id="globalGrade" type="number" min="0" max="20" step="any" inputmode="decimal" aria-describedby="gradeScale" placeholder="—">
+    <span id="gradeScale">/ 20</span>
+    <span class="grade-error">Saisir une note entre 0 et 20.</span>
+  </div>
+
   <div class="obs">
     <h3>Observations</h3>
     <textarea id="observations" placeholder="Notes du formateur, axes de progrès, remarques générales..."></textarea>
@@ -374,19 +387,11 @@ const categories = [
     "Analyser et prendre les bonnes décisions",
     "Anticiper, gérer l'énergie cinétique",
     "Adopter le bon compromis : BV / Compte-tours / Allure / situation",
-    "Maintenir l'allure (accélérateur, régulateur)",
-    "Croiser, dépasser (gabarit), être dépassé",
-    "Garder les distances de sécurité (avant / côtés)",
-    "Franchir : intersections, giratoires, feux tricolores",
-    "Contrôler et maîtriser les trajectoires",
-    "Tenir compte des conditions de circulation",
-    "Maîtriser les franchissements des déclivités",
-    "Franchir les tunnels, passages à niveau, ponts",
-    "S'arrêter, stationner"
+    "Maintenir l'allure (accélérateur, régulateur)"
   ]},
-  {title:"Comportement", items:[
+  {title:"Comportement", itemIds:[0,"alcool-drogues-medicaments",2,3], items:[
     "Appliquer le code de la route",
-    "Partager et communiquer (indicateurs, klaxon)",
+    "Risques liés à l'alcool, aux drogues et aux médicaments",
     "Comprendre et respecter les autres usagers",
     "Contrôler des porte-à-faux"
   ]},
@@ -397,21 +402,25 @@ const categories = [
     "Limiter le ripage (économie des pneumatiques)",
     "Se faire guider si nécessaire"
   ]},
-  {title:"Chargement / Déchargement / Arrimage", items:[
+  {title:"Chargement / Déchargement / Arrimage", itemIds:[0,1,2,3,4,"capots","bourrage","entretien-avant-chargement",5,6,7], items:[
     "Port des EPI",
     "Gestes et postures",
     "Prévention des risques physiques",
     "Protocoles de sécurité : utilisation des outils embarqués",
     "Bâchage / Débâchage",
+    "Ouverture des capots (chargement / déchargement)",
+    "Manipulation en cas de bourrage",
+    "Entretien avant chargement et conséquences",
     "Répartition de la charge",
     "Risque de renversement",
     "Surcharge"
   ]},
-  {title:"Technique", items:[
-    "Arrimage selon condition climatique",
+  {title:"Technique", itemIds:["cardan",1,2,3,"changer-roue"], items:[
+    "Entretien du cardan (filtre et graissage)",
     "Contrôle et resserrage des écrous",
     "Entretiens, graissages, visites",
-    "Propreté du matériel et conséquences"
+    "Propreté du matériel et conséquences",
+    "Savoir changer une roue"
   ]},
   {title:"Application des réglementations", items:[
     "Le tachygraphe / utilisation à l'étranger",
@@ -439,6 +448,7 @@ let data = {
   meta:{stagiaire:'', formateur:'', vehicule:'', session:''},
   days: [1,2,3,4,5].map(n => ({label:'Jour '+n, date:''})),
   cells: {},
+  globalGrade: '',
   observations:'',
   signatures: {}
 };
@@ -498,7 +508,9 @@ function buildBody(){
       row.appendChild(labelTd);
 
       data.days.forEach((day, dayIdx) => {
-        const key = cellKey(catIdx, itemIdx, dayIdx);
+        // Conserver les identifiants historiques pour ne pas déplacer les notes déjà enregistrées.
+        const itemId = cat.itemIds ? cat.itemIds[itemIdx] : itemIdx;
+        const key = cellKey(catIdx, itemId, dayIdx);
         const cellState = data.cells[key] || '';
         const td = document.createElement('td');
         td.className = 'cell' + (cellState ? ' state-'+cellState : '');
@@ -607,6 +619,17 @@ function bindMeta(){
       saveData();
     });
   });
+  const grade = document.getElementById('globalGrade');
+  grade.value = data.globalGrade ?? '';
+  grade.oninput = () => {
+    if(grade.validity.valid){
+      data.globalGrade = grade.value;
+      saveData();
+    }
+  };
+  grade.onblur = () => {
+    if(!grade.validity.valid) grade.value = data.globalGrade ?? '';
+  };
   const obs = document.getElementById('observations');
   obs.value = data.observations || '';
   obs.addEventListener('input', () => {
@@ -711,6 +734,7 @@ function startNewSession(){
     meta:{stagiaire:'', formateur:'', vehicule:'', session:''},
     days: [1,2,3,4,5].map(n => ({label:'Jour '+n, date:''})),
     cells: {},
+    globalGrade: '',
     observations:'',
     signatures: {}
   };
@@ -732,6 +756,7 @@ function resetAll(){
     meta:{stagiaire:'', formateur:'', vehicule:'', session:''},
     days: [1,2,3,4,5].map(n => ({label:'Jour '+n, date:''})),
     cells: {},
+    globalGrade: '',
     observations:'',
     signatures: {}
   };
