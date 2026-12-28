@@ -1,0 +1,819 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Suivi Éco-Conduite — TRANSPORTS MESPLES</title>
+<style>
+  :root{
+    --green-dark:#123965;
+    --green:#205385;
+    --green-light:#e9f1f8;
+    --green-mid:#a4bed5;
+    --ink:#172b3e;
+    --paper:#eef2f6;
+    --line:#dce4eb;
+    --ok:#2f8f4e;
+    --bad:#c94f3d;
+    --mid:#d99a2b;
+    --muted:#6b7a70;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    font-family:'Segoe UI', Arial, sans-serif;
+    background:var(--paper);
+    color:var(--ink);
+    padding:20px;
+  }
+  .wrap{max-width:1400px;margin:0 auto;}
+  header{
+    background:linear-gradient(135deg, var(--green-dark), var(--green));
+    color:white;
+    border-radius:10px;
+    padding:20px 26px;
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    flex-wrap:wrap;
+    gap:12px;
+    margin-bottom:16px;
+  }
+  header h1{margin:0;font-size:1.4rem;}
+  header .brand{font-size:.75rem;letter-spacing:.12em;text-transform:uppercase;opacity:.85;}
+  .meta{
+    background:white;
+    border:1px solid var(--line);
+    border-radius:10px;
+    padding:14px 18px;
+    margin-bottom:16px;
+    display:grid;
+    grid-template-columns:repeat(auto-fit,minmax(180px,1fr));
+    gap:12px;
+  }
+  .meta label{
+    font-size:.72rem;
+    text-transform:uppercase;
+    letter-spacing:.05em;
+    color:var(--muted);
+    display:block;
+    margin-bottom:4px;
+  }
+  .meta input{
+    width:100%;
+    border:1px solid var(--line);
+    border-radius:6px;
+    padding:7px 8px;
+    font-size:.9rem;
+  }
+  .legend{
+    display:flex;
+    gap:18px;
+    align-items:center;
+    flex-wrap:wrap;
+    background:white;
+    border:1px solid var(--line);
+    border-radius:10px;
+    padding:10px 16px;
+    margin-bottom:16px;
+    font-size:.85rem;
+  }
+  .legend .item{display:flex;align-items:center;gap:6px;}
+  .chip{
+    width:22px;height:22px;border-radius:50%;
+    display:flex;align-items:center;justify-content:center;
+    font-weight:700;font-size:.9rem;border:2px solid;
+  }
+  .chip.ok{color:var(--ok);border-color:var(--ok);}
+  .chip.bad{color:var(--bad);border-color:var(--bad);}
+  .chip.mid{color:var(--mid);border-color:var(--mid);}
+  .toolbar{
+    display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px;
+  }
+  button{
+    cursor:pointer;
+    border:none;
+    border-radius:7px;
+    padding:9px 14px;
+    font-size:.85rem;
+    font-weight:600;
+    background:var(--green);
+    color:white;
+    transition:background .15s;
+  }
+  button:hover{background:var(--green-dark);}
+  button.secondary{background:white;color:var(--green-dark);border:1px solid var(--green-mid);}
+  button.secondary:hover{background:var(--green-light);}
+  button.danger{background:white;color:var(--bad);border:1px solid var(--bad);}
+  button.danger:hover{background:#fbe9e6;}
+
+  table{
+    width:100%;
+    border-collapse:collapse;
+    background:white;
+    border-radius:10px;
+    overflow:hidden;
+    box-shadow:0 1px 3px rgba(0,0,0,.05);
+  }
+  thead th{
+    background:var(--green);
+    color:white;
+    padding:8px 6px;
+    font-size:.78rem;
+    text-align:center;
+    position:sticky;
+    top:0;
+  }
+  thead th.item-col{text-align:left;padding-left:14px;min-width:280px;}
+  thead th input{
+    width:90%;
+    border:none;
+    background:rgba(255,255,255,.15);
+    color:white;
+    border-radius:4px;
+    padding:3px 4px;
+    font-size:.72rem;
+    text-align:center;
+  }
+  thead th input::placeholder{color:rgba(255,255,255,.7);}
+  tbody tr.cat-row td{
+    background:var(--green-light);
+    color:var(--green-dark);
+    font-weight:700;
+    padding:7px 14px;
+    font-size:.85rem;
+    border-top:1px solid var(--line);
+    border-bottom:1px solid var(--line);
+  }
+  tbody tr.item-row td.label{
+    padding:6px 14px 6px 20px;
+    font-size:.83rem;
+    border-bottom:1px solid var(--line);
+  }
+  tbody tr.item-row td.cell{
+    text-align:center;
+    border-bottom:1px solid var(--line);
+    border-left:1px solid var(--line);
+    cursor:pointer;
+    user-select:none;
+    font-size:1.1rem;
+    font-weight:700;
+    width:70px;
+    transition:background .1s;
+  }
+  tbody tr.item-row td.cell:hover{background:#f2f8f3;}
+  tbody tr.item-row td.cell.state-ok{color:var(--ok);}
+  tbody tr.item-row td.cell.state-bad{color:var(--bad);}
+  tbody tr.item-row td.cell.state-mid{color:var(--mid);}
+  tbody tr:nth-child(even).item-row{background:#fcfdfc;}
+
+  .obs{
+    margin-top:18px;
+    background:white;
+    border:1px solid var(--line);
+    border-radius:10px;
+    padding:16px;
+  }
+  .obs h3{margin:0 0 8px;color:var(--green-dark);font-size:.95rem;}
+  .global-grade{display:flex;align-items:center;gap:12px;flex-wrap:wrap;break-inside:avoid;}
+  .global-grade label{font-weight:700;color:var(--green-dark);font-size:.95rem;}
+  .global-grade input{width:85px;border:1px solid var(--line);border-radius:6px;padding:8px;font-size:1rem;text-align:center;}
+  .global-grade input:invalid{border-color:var(--bad);}
+  .global-grade .grade-error{display:none;color:var(--bad);font-size:.8rem;}
+  .global-grade input:invalid ~ .grade-error{display:inline;}
+  .obs textarea{
+    width:100%;
+    min-height:90px;
+    border:1px solid var(--line);
+    border-radius:6px;
+    padding:10px;
+    font-family:inherit;
+    font-size:.88rem;
+    resize:vertical;
+  }
+
+  .sign-section{
+    margin-top:18px;
+    background:white;
+    border:1px solid var(--line);
+    border-radius:10px;
+    padding:16px;
+  }
+  .sign-section h3{margin:0 0 10px;color:var(--green-dark);font-size:.95rem;}
+  .sign-grid{
+    display:grid;
+    grid-template-columns:repeat(auto-fit,minmax(160px,1fr));
+    gap:14px;
+  }
+  .sign-box{border:1px solid var(--line);border-radius:8px;padding:8px;text-align:center;}
+  .sign-box .day-label{font-size:.75rem;color:var(--muted);margin-bottom:6px;font-weight:600;}
+  canvas.sig{
+    width:100%;
+    height:80px;
+    border:1px dashed var(--green-mid);
+    border-radius:6px;
+    background:#fdfdfb;
+    touch-action:none;
+  }
+  .sign-box button{
+    margin-top:6px;
+    font-size:.7rem;
+    padding:4px 8px;
+    background:white;
+    color:var(--muted);
+    border:1px solid var(--line);
+  }
+  .sign-box button:hover{background:#f2f2f2;}
+
+  footer{
+    text-align:center;
+    color:var(--muted);
+    font-size:.75rem;
+    margin-top:20px;
+    padding-bottom:10px;
+  }
+
+  .sessions{
+    background:white;
+    border:1px solid var(--line);
+    border-radius:10px;
+    padding:14px 16px;
+    margin-bottom:16px;
+  }
+  .sessions h3{margin:0 0 10px;color:var(--green-dark);font-size:.9rem;}
+  .sessions .empty{color:var(--muted);font-size:.83rem;}
+  .session-item{
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    gap:10px;
+    padding:8px 10px;
+    border:1px solid var(--line);
+    border-radius:7px;
+    margin-bottom:6px;
+    flex-wrap:wrap;
+  }
+  .session-item .info{font-size:.85rem;}
+  .session-item .info .name{font-weight:700;}
+  .session-item .info .date{color:var(--muted);font-size:.75rem;}
+  .session-item .actions{display:flex;gap:6px;}
+  .session-item .actions button{
+    padding:5px 10px;
+    font-size:.75rem;
+  }
+  .badge-current{
+    display:inline-block;
+    background:var(--green-light);
+    color:var(--green-dark);
+    font-size:.7rem;
+    font-weight:700;
+    padding:2px 8px;
+    border-radius:10px;
+    margin-left:8px;
+  }
+
+  @media print{
+    .toolbar, .legend button{display:none;}
+    body{padding:0;background:white;}
+    header{background:var(--green-dark) !important;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+    thead th{-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+    tbody tr.cat-row td{-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+  }
+
+  @media (max-width:700px){
+    thead th.item-col{min-width:160px;}
+    tbody tr.item-row td.label{padding-left:10px;font-size:.76rem;}
+    tbody tr.item-row td.cell{width:44px;font-size:.95rem;}
+  }
+
+  .suivi-logo{display:block;width:120px;height:53px;object-fit:contain;border-radius:5px;background:white;padding:4px;margin-bottom:8px}
+  @media screen{
+    .toolbar button{min-height:44px}.meta input,.obs textarea,.global-grade input{font-size:16px}
+    tbody tr.item-row td{height:40px}.sign-box canvas{height:116px}.sign-box button{min-height:44px}
+  }
+  .print-observation{display:none}
+  @media print{
+    @page{size:A3 landscape;margin:10mm}
+    .sessions,.toolbar,.sign-box button,.legend .item:last-child{display:none!important}
+    .wrap{max-width:none}
+    .wrap>div[style*="overflow-x"]{overflow:visible!important}
+    thead th{position:static}
+    table{table-layout:fixed;font-size:10pt}thead th.item-col{width:36%;min-width:0}
+    tbody tr,.global-grade,.sign-box{break-inside:avoid}
+    .obs textarea{display:none}.print-observation{display:block;white-space:pre-wrap;overflow-wrap:anywhere;min-height:20px}
+  }
+</style>
+<meta name="robots" content="noindex,nofollow">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="./icon-180.png">
+<link rel="icon" href="./icon-192.png">
+<link rel="stylesheet" href="./app.css">
+<script defer src="./app.js"></script>
+</head>
+<body data-module="suivi">
+<nav class="mp-nav" aria-label="Navigation Mesples"><a href="./index.html" class="mp-home">‹ Accueil</a><a href="./audit.html">Audit</a><a href="./suivi.html" aria-current="page">Éco-conduite</a><a href="./compte-rendu.html">Compte rendu</a></nav>
+<div class="wrap">
+
+  <header>
+    <div>
+      <img class="suivi-logo" src="./logo.jpg" alt="Transports Mesples">
+      <h1>Conduite rationnelle axée sécurité / Éco-conduite</h1>
+    </div>
+    <div class="brand" id="dateNow"></div>
+  </header>
+
+  <div class="meta">
+    <div>
+      <label>Stagiaire</label>
+      <input type="text" id="stagiaire" placeholder="Nom du stagiaire">
+    </div>
+    <div>
+      <label>Formateur</label>
+      <input type="text" id="formateur" placeholder="Nom du formateur">
+    </div>
+    <div>
+      <label>Véhicule</label>
+      <input type="text" id="vehicule" placeholder="Type / immatriculation">
+    </div>
+    <div>
+      <label>Session</label>
+      <input type="text" id="session" placeholder="Réf. session">
+    </div>
+  </div>
+
+  <div class="legend">
+    <div class="item"><span class="chip ok">○</span> Acquis</div>
+    <div class="item"><span class="chip bad">✗</span> Non acquis</div>
+    <div class="item"><span class="chip mid">–</span> En cours d'acquisition</div>
+    <div class="item" style="color:var(--muted);font-size:.8rem;">Cliquer sur une case pour faire défiler les états</div>
+  </div>
+
+  <div class="toolbar">
+    <button id="saveSession">💾 Enregistrer la session</button>
+    <button class="secondary" id="newSession">+ Nouvelle session</button>
+    <button id="addDay">+ Ajouter un jour</button>
+    <button class="secondary" id="exportPdf">Exporter en PDF</button>
+    <button class="secondary" id="printBtn">Imprimer</button>
+    <button class="danger" id="resetAll">Réinitialiser tout</button>
+  </div>
+
+  <div class="sessions">
+    <h3>Sessions enregistrées</h3>
+    <div id="sessionsList"><div class="empty">Aucune session enregistrée pour l'instant.</div></div>
+  </div>
+
+  <div style="overflow-x:auto;">
+    <table id="grid">
+      <thead>
+        <tr id="headRow">
+          <th class="item-col">Compétence évaluée</th>
+        </tr>
+      </thead>
+      <tbody id="body"></tbody>
+    </table>
+  </div>
+
+  <div class="obs global-grade">
+    <label for="globalGrade">Note globale</label>
+    <input id="globalGrade" type="number" min="0" max="20" step="any" inputmode="decimal" aria-describedby="gradeScale" placeholder="—">
+    <span id="gradeScale">/ 20</span>
+    <span class="grade-error">Saisir une note entre 0 et 20.</span>
+  </div>
+
+  <div class="obs">
+    <h3>Observations</h3>
+    <textarea id="observations" placeholder="Notes du formateur, axes de progrès, remarques générales..."></textarea>
+    <div class="print-observation" id="printObservation"></div>
+  </div>
+
+  <div class="sign-section">
+    <h3>Signatures</h3>
+    <div class="sign-grid" id="signGrid"></div>
+  </div>
+
+  <footer>Application de suivi éco-conduite — TRANSPORTS MESPLES</footer>
+</div>
+
+<script>
+const STORAGE_KEY = 'mesples-pilot-suivi-v1';
+const SESSIONS_KEY = 'mesples-pilot-suivi-sessions-v1';
+let currentSessionId = null;
+
+const categories = [
+  {title:"Prise en compte du véhicule", items:[
+    "Vérifier l'extérieur du véhicule / la marchandise",
+    "Vérifier l'intérieur, les documents de bord",
+    "S'installer au poste de conduite",
+    "Utiliser et exploiter le chronotachygraphe / Manipulation"
+  ]},
+  {title:"Technique de conduite ÉCOCONDUITE", items:[
+    "Démarrer / s'insérer",
+    "Observer, percevoir (vision directe / rétroviseurs)",
+    "Analyser et prendre les bonnes décisions",
+    "Anticiper, gérer l'énergie cinétique",
+    "Adopter le bon compromis : BV / Compte-tours / Allure / situation",
+    "Maintenir l'allure (accélérateur, régulateur)"
+  ]},
+  {title:"Comportement", itemIds:[0,"alcool-drogues-medicaments",2,3], items:[
+    "Appliquer le code de la route",
+    "Risques liés à l'alcool, aux drogues et aux médicaments",
+    "Comprendre et respecter les autres usagers",
+    "Contrôler des porte-à-faux"
+  ]},
+  {title:"Manœuvres", items:[
+    "Évaluation de l'environnement (ligne haute tension, trou, dénivellation, véhicules...)",
+    "Contrôle direct",
+    "Savoir s'arrêter, descendre et contrôler",
+    "Limiter le ripage (économie des pneumatiques)",
+    "Se faire guider si nécessaire"
+  ]},
+  {title:"Chargement / Déchargement / Arrimage", itemIds:[0,1,2,3,4,"capots","bourrage","entretien-avant-chargement",5,6,7], items:[
+    "Port des EPI",
+    "Gestes et postures",
+    "Prévention des risques physiques",
+    "Protocoles de sécurité : utilisation des outils embarqués",
+    "Bâchage / Débâchage",
+    "Ouverture des capots (chargement / déchargement)",
+    "Manipulation en cas de bourrage",
+    "Entretien avant chargement et conséquences",
+    "Répartition de la charge",
+    "Risque de renversement",
+    "Surcharge"
+  ]},
+  {title:"Technique", itemIds:["cardan",1,2,3,"changer-roue"], items:[
+    "Entretien du cardan (filtre et graissage)",
+    "Contrôle et resserrage des écrous",
+    "Entretiens, graissages, visites",
+    "Propreté du matériel et conséquences",
+    "Savoir changer une roue"
+  ]},
+  {title:"Application des réglementations", items:[
+    "Le tachygraphe / utilisation à l'étranger",
+    "Temps de conduite, de repos et de service",
+    "Utilisation des outils embarqués",
+    "RSE"
+  ]},
+  {title:"Service et logistique", items:[
+    "Image de marque de l'entreprise",
+    "Fonctionnement et courtoisie / exploitation / conducteur / client",
+    "Environnement économique du transport de marchandises"
+  ]},
+  {title:"Attitude générale du conducteur", items:[
+    "Endurance",
+    "Professionnalisme",
+    "Écoute",
+    "Respect"
+  ]}
+];
+
+const states = ['', 'ok', 'bad', 'mid'];
+const stateSymbols = {'':'', 'ok':'○', 'bad':'✗', 'mid':'–'};
+
+let data = {
+  meta:{stagiaire:'', formateur:'', vehicule:'', session:''},
+  days: [1,2,3,4,5].map(n => ({label:'Jour '+n, date:''})),
+  cells: {},
+  globalGrade: '',
+  observations:'',
+  signatures: {}
+};
+
+function loadData(){
+  try{
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if(raw){
+      const parsed = JSON.parse(raw);
+      data = Object.assign(data, parsed);
+      if(!data.days || !data.days.length) data.days = [1,2,3,4,5].map(n => ({label:'Jour '+n, date:''}));
+    }
+  }catch(e){ console.warn('Chargement impossible', e); }
+}
+
+function saveData(){
+  try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); }
+  catch(e){ console.warn('Sauvegarde impossible', e); }
+}
+
+function cellKey(catIdx, itemIdx, dayIdx){ return catIdx+'-'+itemIdx+'-'+dayIdx; }
+
+function buildHead(){
+  const headRow = document.getElementById('headRow');
+  headRow.innerHTML = '<th class="item-col">Compétence évaluée</th>';
+  data.days.forEach((day, i) => {
+    const th = document.createElement('th');
+    th.innerHTML = `<div>${day.label}</div><input type="date" value="${day.date||''}" data-day="${i}">`;
+    headRow.appendChild(th);
+  });
+  headRow.querySelectorAll('input[type="date"]').forEach(inp => {
+    inp.addEventListener('change', e => {
+      data.days[e.target.dataset.day].date = e.target.value;
+      saveData();
+    });
+  });
+}
+
+function buildBody(){
+  const body = document.getElementById('body');
+  body.innerHTML = '';
+  categories.forEach((cat, catIdx) => {
+    const catRow = document.createElement('tr');
+    catRow.className = 'cat-row';
+    const catTd = document.createElement('td');
+    catTd.colSpan = 1 + data.days.length;
+    catTd.textContent = cat.title;
+    catRow.appendChild(catTd);
+    body.appendChild(catRow);
+
+    cat.items.forEach((item, itemIdx) => {
+      const row = document.createElement('tr');
+      row.className = 'item-row';
+      const labelTd = document.createElement('td');
+      labelTd.className = 'label';
+      labelTd.textContent = item;
+      row.appendChild(labelTd);
+
+      data.days.forEach((day, dayIdx) => {
+        // Conserver les identifiants historiques pour ne pas déplacer les notes déjà enregistrées.
+        const itemId = cat.itemIds ? cat.itemIds[itemIdx] : itemIdx;
+        const key = cellKey(catIdx, itemId, dayIdx);
+        const cellState = data.cells[key] || '';
+        const td = document.createElement('td');
+        td.className = 'cell' + (cellState ? ' state-'+cellState : '');
+        td.textContent = stateSymbols[cellState];
+        td.addEventListener('click', () => {
+          const cur = data.cells[key] || '';
+          const next = states[(states.indexOf(cur)+1) % states.length];
+          data.cells[key] = next;
+          td.className = 'cell' + (next ? ' state-'+next : '');
+          td.textContent = stateSymbols[next];
+          saveData();
+        });
+        row.appendChild(td);
+      });
+      body.appendChild(row);
+    });
+  });
+}
+
+function buildSignatures(){
+  const grid = document.getElementById('signGrid');
+  grid.innerHTML = '';
+  data.days.forEach((day, i) => {
+    const box = document.createElement('div');
+    box.className = 'sign-box';
+    box.innerHTML = `
+      <div class="day-label">${day.label}</div>
+      <canvas class="sig" data-day="${i}"></canvas>
+      <button data-clear="${i}">Effacer</button>
+    `;
+    grid.appendChild(box);
+  });
+
+  grid.querySelectorAll('canvas.sig').forEach(canvas => {
+    const dayIdx = canvas.dataset.day;
+    setupCanvas(canvas, dayIdx);
+  });
+  grid.querySelectorAll('button[data-clear]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const dayIdx = btn.dataset.clear;
+      const canvas = grid.querySelector(`canvas[data-day="${dayIdx}"]`);
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0,0,canvas.width,canvas.height);
+      delete data.signatures[dayIdx];
+      saveData();
+    });
+  });
+}
+
+function setupCanvas(canvas, dayIdx){
+  function resize(){
+    const rect = canvas.getBoundingClientRect();
+    canvas.width = rect.width * devicePixelRatio;
+    canvas.height = rect.height * devicePixelRatio;
+    const ctx = canvas.getContext('2d');
+    ctx.scale(devicePixelRatio, devicePixelRatio);
+    ctx.strokeStyle = '#1c2a20';
+    ctx.lineWidth = 2;
+    ctx.lineCap = 'round';
+    if(data.signatures[dayIdx]){
+      const img = new Image();
+      img.onload = () => ctx.drawImage(img,0,0, canvas.width/devicePixelRatio, canvas.height/devicePixelRatio);
+      img.src = data.signatures[dayIdx];
+    }
+  }
+  resize();
+
+  let drawing = false;
+  const ctx = canvas.getContext('2d');
+
+  function pos(e){
+    const rect = canvas.getBoundingClientRect();
+    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+    return {x: clientX - rect.left, y: clientY - rect.top};
+  }
+
+  function start(e){ drawing = true; const p = pos(e); ctx.beginPath(); ctx.moveTo(p.x,p.y); e.preventDefault(); }
+  function move(e){
+    if(!drawing) return;
+    const p = pos(e);
+    ctx.lineTo(p.x,p.y); ctx.stroke();
+    e.preventDefault();
+  }
+  function end(){
+    if(!drawing) return;
+    drawing = false;
+    data.signatures[dayIdx] = canvas.toDataURL();
+    saveData();
+  }
+
+  canvas.addEventListener('mousedown', start);
+  canvas.addEventListener('mousemove', move);
+  window.addEventListener('mouseup', end);
+  canvas.addEventListener('touchstart', start, {passive:false});
+  canvas.addEventListener('touchmove', move, {passive:false});
+  canvas.addEventListener('touchend', end);
+}
+
+function bindMeta(){
+  ['stagiaire','formateur','vehicule','session'].forEach(field => {
+    const el = document.getElementById(field);
+    el.value = data.meta[field] || '';
+    el.addEventListener('input', () => {
+      data.meta[field] = el.value;
+      saveData();
+    });
+  });
+  const grade = document.getElementById('globalGrade');
+  grade.value = data.globalGrade ?? '';
+  grade.oninput = () => {
+    if(grade.validity.valid){
+      data.globalGrade = grade.value;
+      saveData();
+    }
+  };
+  grade.onblur = () => {
+    if(!grade.validity.valid) grade.value = data.globalGrade ?? '';
+  };
+  const obs = document.getElementById('observations');
+  obs.value = data.observations || '';
+  obs.addEventListener('input', () => {
+    data.observations = obs.value;
+    saveData();
+  });
+}
+
+function loadSessions(){
+  try{
+    const raw = localStorage.getItem(SESSIONS_KEY);
+    return raw ? JSON.parse(raw) : [];
+  }catch(e){ console.warn('Sessions illisibles', e); return []; }
+}
+
+function saveSessions(sessions){
+  try{ localStorage.setItem(SESSIONS_KEY, JSON.stringify(sessions)); }
+  catch(e){ console.warn('Sauvegarde des sessions impossible', e); }
+}
+
+function saveCurrentAsSession(){
+  const sessions = loadSessions();
+  const snapshot = JSON.parse(JSON.stringify(data));
+  const stagiaireName = (data.meta.stagiaire || '').trim();
+
+  if(currentSessionId){
+    const idx = sessions.findIndex(s => s.id === currentSessionId);
+    if(idx !== -1){
+      sessions[idx] = {id: currentSessionId, savedAt: new Date().toISOString(), snapshot};
+      saveSessions(sessions);
+      renderSessions();
+      alert('Session mise à jour.');
+      return;
+    }
+  }
+
+  const id = 'session-' + Date.now();
+  sessions.push({id, savedAt: new Date().toISOString(), snapshot});
+  saveSessions(sessions);
+  currentSessionId = id;
+  renderSessions();
+  alert(stagiaireName ? `Session enregistrée pour ${stagiaireName}.` : 'Session enregistrée.');
+}
+
+function openSession(id){
+  const sessions = loadSessions();
+  const found = sessions.find(s => s.id === id);
+  if(!found) return;
+  data = JSON.parse(JSON.stringify(found.snapshot));
+  currentSessionId = id;
+  saveData();
+  renderAll();
+  window.scrollTo({top:0, behavior:'smooth'});
+}
+
+function deleteSession(id){
+  if(!confirm('Supprimer définitivement cette session enregistrée ?')) return;
+  let sessions = loadSessions();
+  sessions = sessions.filter(s => s.id !== id);
+  saveSessions(sessions);
+  if(currentSessionId === id) currentSessionId = null;
+  renderSessions();
+}
+
+function renderSessions(){
+  const list = document.getElementById('sessionsList');
+  const sessions = loadSessions().sort((a,b) => new Date(b.savedAt) - new Date(a.savedAt));
+  if(!sessions.length){
+    list.innerHTML = '<div class="empty">Aucune session enregistrée pour l\'instant.</div>';
+    return;
+  }
+  list.innerHTML = '';
+  sessions.forEach(s => {
+    const name = (s.snapshot.meta && s.snapshot.meta.stagiaire) || 'Sans nom';
+    const dateStr = new Date(s.savedAt).toLocaleDateString('fr-FR', {year:'numeric', month:'long', day:'numeric', hour:'2-digit', minute:'2-digit'});
+    const isCurrent = s.id === currentSessionId;
+    const item = document.createElement('div');
+    item.className = 'session-item';
+    item.innerHTML = `
+      <div class="info">
+        <span class="name"></span>${isCurrent ? '<span class="badge-current">en cours</span>' : ''}
+        <div class="date">Enregistrée le ${dateStr}</div>
+      </div>
+      <div class="actions">
+        <button class="secondary" data-open="${s.id}">Ouvrir</button>
+        <button class="danger" data-delete="${s.id}">Supprimer</button>
+      </div>
+    `;
+    item.querySelector('.name').textContent = name;
+    list.appendChild(item);
+  });
+  list.querySelectorAll('button[data-open]').forEach(btn => {
+    btn.addEventListener('click', () => openSession(btn.dataset.open));
+  });
+  list.querySelectorAll('button[data-delete]').forEach(btn => {
+    btn.addEventListener('click', () => deleteSession(btn.dataset.delete));
+  });
+}
+
+function startNewSession(){
+  if(!confirm('Démarrer une nouvelle session vierge ? La session en cours non enregistrée sera perdue.')) return;
+  data = {
+    meta:{stagiaire:'', formateur:'', vehicule:'', session:''},
+    days: [1,2,3,4,5].map(n => ({label:'Jour '+n, date:''})),
+    cells: {},
+    globalGrade: '',
+    observations:'',
+    signatures: {}
+  };
+  currentSessionId = null;
+  saveData();
+  renderAll();
+}
+
+function addDay(){
+  const n = data.days.length + 1;
+  data.days.push({label:'Jour '+n, date:''});
+  saveData();
+  renderAll();
+}
+
+function resetAll(){
+  if(!confirm('Réinitialiser toute la grille, les observations et les signatures ?')) return;
+  data = {
+    meta:{stagiaire:'', formateur:'', vehicule:'', session:''},
+    days: [1,2,3,4,5].map(n => ({label:'Jour '+n, date:''})),
+    cells: {},
+    globalGrade: '',
+    observations:'',
+    signatures: {}
+  };
+  saveData();
+  renderAll();
+}
+
+function renderAll(){
+  buildHead();
+  buildBody();
+  buildSignatures();
+  bindMeta();
+  renderSessions();
+}
+
+document.getElementById('addDay').addEventListener('click', addDay);
+document.getElementById('resetAll').addEventListener('click', resetAll);
+document.getElementById('saveSession').addEventListener('click', saveCurrentAsSession);
+document.getElementById('newSession').addEventListener('click', startNewSession);
+document.getElementById('printBtn').addEventListener('click', () => window.print());
+document.getElementById('exportPdf').addEventListener('click', () => {
+  window.print();
+});
+
+window.addEventListener('beforeprint',()=>{document.getElementById('printObservation').textContent=document.getElementById('observations').value;});
+
+document.getElementById('dateNow').textContent = new Date().toLocaleDateString('fr-FR', {year:'numeric', month:'long', day:'numeric'});
+
+loadData();
+renderAll();
+renderSessions();
+</script>
+</body>
+</html>

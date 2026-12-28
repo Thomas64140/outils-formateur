@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#123965">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Mesples Formation">
+  <meta name="robots" content="noindex,nofollow">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" href="./icon-180.png">
+  <link rel="icon" href="./icon-192.png">
+  <link rel="stylesheet" href="./app.css">
+  <title>Mesples Formation</title>
+  <script defer src="./app.js"></script>
+</head>
+<body class="dashboard">
+  <a class="skip-link" href="#main">Aller aux outils</a>
+  <header class="dash-header">
+    <div class="dash-frame header-content">
+      <a class="logo-link" href="./index.html" aria-label="Accueil Mesples Formation"><img src="./logo.jpg" alt="Transports Mesples"></a>
+      <div class="header-end"><span class="connection" id="connection"><i></i><span id="connectionText">Connexion…</span></span><button class="settings-btn" id="installToggle" type="button" aria-controls="installPanel" aria-expanded="false">Installer</button></div>
+    </div>
+  </header>
+  <main class="dash-frame" id="main">
+    <section class="welcome">
+      <div>
+        <p class="eyebrow">Espace formateur</p>
+        <h1>Mesples <span>Formation</span></h1>
+        <p>Auditer, former et accompagner les conducteurs.</p>
+      </div>
+      <div class="today"><span id="dayName"></span><strong id="dateText"></strong></div>
+    </section>
+    <section class="install-panel" id="installPanel" hidden>
+      <div><h2>Installer sur l’iPad</h2><p>Ouvrez cette page dans Safari, puis touchez <b>Partager</b> → <b>Sur l’écran d’accueil</b> → <b>Ajouter</b>. Si proposé, activez « Ouvrir comme app web ».</p><p>Pour un usage hors connexion, attendez que l'indicateur affiche « Hors connexion prêt » avant de quitter la page.</p></div>
+      <button id="nativeInstall" type="button" hidden>Installer l’app</button><button type="button" id="installClose" aria-label="Fermer">×</button>
+    </section>
+    <section class="tools" aria-labelledby="tools-heading">
+      <div class="section-heading"><h2 id="tools-heading">Vos outils</h2><span id="offlineStatus" role="status">Préparation du hors connexion…</span></div>
+      <div class="tool-grid">
+        <a class="tool-card audit-card" href="./audit.html">
+          <div class="tool-top"><span class="tool-symbol audit-symbol" aria-hidden="true"><span>✓</span></span><span class="tool-arrow" aria-hidden="true">↗</span></div>
+          <div><h3>Audit conducteur</h3><p>Annuaire des conducteurs, contrôles de sécurité, conformité et signatures.</p></div>
+          <div class="tool-foot"><span data-count="audit">0 audit enregistré</span><strong>Ouvrir</strong></div>
+        </a>
+        <a class="tool-card suivi-card" href="./suivi.html">
+          <div class="tool-top"><span class="tool-symbol calendar-symbol" aria-hidden="true"><span>✓</span></span><span class="tool-arrow" aria-hidden="true">↗</span></div>
+          <div><h3>Éco-conduite</h3><p>Suivi des compétences sur plusieurs jours et note globale sur 20.</p></div>
+          <div class="tool-foot"><span data-count="suivi">0 session enregistrée</span><strong>Ouvrir</strong></div>
+        </a>
+        <a class="tool-card report-card" href="./compte-rendu.html">
+          <div class="tool-top"><span class="tool-symbol chart-symbol" aria-hidden="true"><i></i><i></i><i></i></span><span class="tool-arrow" aria-hidden="true">↗</span></div>
+          <div><h3>Compte rendu Éco-conduite</h3><p>Résultats avant et après formation, consommation et bilan.</p></div>
+          <div class="tool-foot"><span data-count="compte">0 compte rendu enregistré</span><strong>Ouvrir</strong></div>
+        </a>
+      </div>
+    </section>
+    <section class="local-panel" aria-label="Données de l'application">
+      <div class="local-icon" aria-hidden="true">i</div>
+      <div><h2>Version pilote · Données de cet appareil</h2><p>Les historiques restent sur cet appareil, sans synchronisation ni compte utilisateur. Importez votre annuaire Mesples dans le module Audit. Pendant les tests des formulaires, privilégiez les données fictives et conservez vos PDF séparément. La suppression des données Safari ou de l’app peut effacer les historiques.</p></div>
+    </section>
+  </main>
+  <footer class="dash-frame dash-footer"><span>Transports Mesples</span><span>Version pilote 1.0</span></footer>
+</body>
+</html>
