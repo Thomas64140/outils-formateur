@@ -308,6 +308,8 @@
 <link rel="apple-touch-icon" href="./icon-180.png">
 <link rel="icon" href="./icon-192.png">
 <link rel="stylesheet" href="./app.css">
+<script defer src="./jspdf.umd.min.js"></script>
+<script defer src="./pdf.js"></script>
 <script defer src="./app.js"></script>
 </head>
 <body data-module="suivi">
@@ -803,8 +805,31 @@ document.getElementById('resetAll').addEventListener('click', resetAll);
 document.getElementById('saveSession').addEventListener('click', saveCurrentAsSession);
 document.getElementById('newSession').addEventListener('click', startNewSession);
 document.getElementById('printBtn').addEventListener('click', () => window.print());
+function buildSuiviDownload(w){
+  w.section('Informations générales');
+  w.pairs([['Stagiaire',data.meta.stagiaire],['Formateur',data.meta.formateur],['Véhicule',data.meta.vehicule],['Session',data.meta.session]]);
+  w.paragraph('Acquis / Non acquis / En cours d’acquisition / — : non évalué',{size:10});
+  const labels={ok:'Acquis',bad:'Non acquis',mid:'En cours'};
+  for(let base=0;base<data.days.length;base+=8){
+    if(base)w.page();
+    const days=data.days.slice(base,base+8),cols=[.38,...days.map(()=>.62/days.length)];
+    const headers=['Compétence évaluée',...days.map(d=>d.label+(d.date?'\n'+MesplesPDF.date(d.date):''))];
+    categories.forEach((cat,ci)=>{
+      w.section(cat.title);
+      const rows=cat.items.map((item,ii)=>[item,...days.map((day,j)=>labels[data.cells[cellKey(ci,cat.itemIds?cat.itemIds[ii]:ii,base+j)]]||'—')]);
+      w.table(headers,rows,cols,{font:10.4});
+    });
+  }
+  w.section('Note globale');
+  w.paragraph(data.globalGrade===undefined||data.globalGrade===null||data.globalGrade===''?'Non renseignée':String(data.globalGrade)+' / 20',{bold:true,size:16});
+  w.section('Observations');
+  w.paragraph(data.observations||'—');
+  w.ensure(60);w.section('Signatures');
+  w.imageRow(data.days.map((d,i)=>({label:d.label+(d.date?' · '+MesplesPDF.date(d.date):''),data:data.signatures[i]})),{height:32,columns:Math.min(5,Math.max(1,data.days.length))});
+}
 document.getElementById('exportPdf').addEventListener('click', () => {
-  window.print();
+  if(!window.MesplesPDF){alert('Le moteur PDF est en cours de chargement. Réessayez.');return;}
+  MesplesPDF.exportFile({title:'Conduite rationnelle / Éco-conduite',subtitle:data.meta.stagiaire||'',filename:'Suivi_Eco_conduite_'+(data.meta.stagiaire||'Mesples'),format:'a3',orientation:'landscape'},buildSuiviDownload,document.getElementById('exportPdf'));
 });
 
 window.addEventListener('beforeprint',()=>{document.getElementById('printObservation').textContent=document.getElementById('observations').value;});
